@@ -1,0 +1,9 @@
+#ifndef DENGIOO_INI_H
+#define DENGIOO_INI_H
+/* not necesarrily DENGIOO_VERSION, its the actual 
+ * changes to dengioo_ini that occurred in said
+ * DENGIOO_VERSION
+ */
+#cmakedefine DENGIOO_INIT_CONF_VERSION "@DENGIOO_INIT_CONF_VERSION@"
+#endif
+

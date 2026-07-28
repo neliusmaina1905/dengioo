@@ -1,0 +1,26 @@
+#include <stdio.h>
+
+#include <dengioo-utils/confserialize.h>
+#include <dengioo/logging.h>
+int main(int argc, char** argv)
+{
+    if(argc < 3)
+    {
+        dengioo_logging_log("ERROR::argv[1] = *.conf file, argv[2] = key to find");
+    }
+    Conf conf;
+    conf.file = argv[1];
+    conf.separator = '=';
+
+    if(dengiooutils_confserialize_load(&conf))
+    {
+        char* asset = dengiooutils_confserialize_get(argv[2], &conf);
+
+        if(asset)
+            printf("%s -> %s", argv[2], asset);
+        else
+            dengioo_logging_log("ERROR::%s key not found!", argv[2]);
+
+        dengiooutils_confserialize_free(&conf);
+    }
+}

@@ -1,0 +1,20 @@
+# ZIP section signatures
+lfh="PK\x03\x04"
+cdfh="PK\x01\x02"
+eocd="PK\x05\x06"
+eocd64="PK\x06\x06"
+eocd64loc="PK\x06\x07"
+datadesc="PK\x07\x08"
+# compression methods dengioo branches on
+store="\x00\x00"
+deflate="\x08\x00"
+# version / flag words
+ver20="\x14\x00"
+zip64max="\xff\xff\xff\xff"
+# common extra-field header ids
+extra_ut="UT"
+extra_ux="Ux"
+extra_zip64="\x01\x00"
+# paths the engine actually loads
+path_scripts="assets/scripts/"
+path_bootstrap="bootstrap.zip"

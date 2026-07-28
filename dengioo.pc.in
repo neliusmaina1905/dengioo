@@ -1,0 +1,13 @@
+prefix=@CMAKE_INSTALL_PREFIX@
+exec_prefix=${prefix}
+includedir=@CMAKE_INSTALL_FULL_INCLUDEDIR@
+libdir=@CMAKE_INSTALL_FULL_LIBDIR@
+
+Name: Dengioo
+Description: Simple 3D Graphics Engine
+Version: @DENGIOO_VERSION@
+URL: https://github.com/kchepsoo/dengioo
+Requires.private: @DENGIOO_PKG_DEPS@
+Libs: -L${libdir} -L${libdir}/dengioo-@DENGIOO_VERSION@ @DENGIOO_PKG_LIBS@
+Libs.private: -lm
+Cflags: -I@CMAKE_INSTALL_FULL_INCLUDEDIR@/dengioo-@DENGIOO_VERSION@/lib -I@CMAKE_INSTALL_FULL_INCLUDEDIR@/dengioo-@DENGIOO_VERSION@/glue -I@CMAKE_INSTALL_FULL_INCLUDEDIR@/dengioo-@DENGIOO_VERSION@/deps/glad -I@CMAKE_INSTALL_FULL_INCLUDEDIR@/dengioo-@DENGIOO_VERSION@/deps/cglm -I@CMAKE_INSTALL_FULL_INCLUDEDIR@/dengioo-@DENGIOO_VERSION@/dengioo_config

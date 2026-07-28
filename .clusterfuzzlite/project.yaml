@@ -1,0 +1,9 @@
+language: c
+fuzz_targets:
+  - zipread_fuzzer
+  - confserialize_fuzzer
+sanitizers:
+  - address
+  - undefined
+architectures:
+  - x86_64

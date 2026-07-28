@@ -1,0 +1,166 @@
+#ifndef DENGIOO_CONFIG_H_INCLUDED
+#define DENGIOO_CONFIG_H_INCLUDED
+
+/* cmake options */
+#cmakedefine CMAKE_BUILD_TYPE "@CMAKE_BUILD_TYPE@"
+#ifndef CMAKE_BUILD_TYPE
+#define CMAKE_BUILD_TYPE "Default"
+#endif
+#cmakedefine ANDROID_NDK
+#cmakedefine BUILD_SHARED_LIBS
+
+#cmakedefine DENGIOO_VERSION "@DENGIOO_VERSION@"
+#cmakedefine DENGIOO_MT
+#cmakedefine DENGIOO_HAS_PTHREAD_H
+#cmakedefine DENGIOO_HAS_PTHREAD_TYPES_H
+#cmakedefine DENGIOO_HAS_PTHREADTYPES_H
+#cmakedefine DENGIOO_WIN @DENGIOO_WIN@
+#cmakedefine DENGIOO_CONTEXT @DENGIOO_CONTEXT@
+#cmakedefine DENGIOO_DEBUG
+#cmakedefine DENGIOO_DEBUG_GL
+#cmakedefine DENGIOO_LIGHTING_SHADOW3D
+#cmakedefine DENGIOO_LIGHTING_MAX_POINT @DENGIOO_LIGHTING_MAX_POINT@
+#cmakedefine DENGIOO_LIGHTING_MAX_SPOT @DENGIOO_LIGHTING_MAX_SPOT@
+/*
+ * Uncomment to hide compile dir since it has sensitive info like
+ * your username.
+ *
+ * This may break some tests which rely on it. Use when distibuting
+ */
+//#define DENGIOO_HIDECOMPILEDIR
+
+#define DENGIOO_GL_GLAD
+#if defined(_WIN32) || defined (__MINGW32__) || (__CYGWIN__)
+    #define DENGIOO_WIN32
+    #define DENGIOO_CONTEXT_WGL
+    #define DENGIOO_FONT_DEFAULT "C:/Windows/fonts/arial.ttf"
+#elif defined(ANDROID_NDK) 
+/*
+ * should work for the madlads compiling on termux x11. 
+ * it skips here and goes straight to __linux__ glx and x11
+ * since termux doesn't use ndk toolchain? 
+ *
+ * TODO: unless compiling 
+ * using termux-packages toolset? Still untested
+ */
+    #define DENGIOO_ANDROID
+    #define DENGIOO_CONTEXT_EGL
+    #define DENGIOO_ANDROID_LOG_TAG "Dengioo-Android"
+    //Android is Linux
+    #define DENGIOO_LINUX
+    #define DENGIOO_FONT_DEFAULT "/system/fonts/DroidSansMono.ttf"
+#elif defined(__linux__)
+    #define DENGIOO_LINUX
+    #ifdef DENGIOO_WIN
+        #define DENGIOO_WIN_@DENGIOO_WIN@
+    #else
+        #define DENGIOO_WIN_X11
+    #endif
+    #ifdef DENGIOO_CONTEXT
+        #define DENGIOO_CONTEXT_@DENGIOO_CONTEXT@
+    #else
+        #define DENGIOO_CONTEXT_GLX
+    #endif
+    #cmakedefine DENGIOO_HAS_GTK3 @DENGIOO_HAS_GTK3@
+    #cmakedefine DENGIOO_HAS_FONTCONFIG @DENGIOO_HAS_FONTCONFIG@
+    //Match pattern to pass to FcNameParse. run fc-match "<pattern>" in terminal
+    #define DENGIOO_FONTCONFIG_MATCHPATTERN "monospace"
+#else
+    #warning  "This platform is not officially supported!"
+#endif // defined
+
+// does time.h have clock_gettime?
+#cmakedefine DENGIOO_HAS_CLOCK_GETTIME
+
+// does pthread.h have pthread_cancel?
+#cmakedefine DENGIOO_HAS_PTHREAD_CANCEL
+
+// does pthread.h have pthread_setname_np (needs -D_GNU_SOURCE)?
+#cmakedefine DENGIOO_HAS_PTHREAD_SETNAME_NP
+
+// is python3 installed?
+#cmakedefine DENGIOO_HAS_PYTHON3
+
+// use system python. MIGHT CAUSE SOME SERIOUS PATH ISSUES
+#cmakedefine DENGIOO_USE_SYSTEM_PYTHON
+
+// use python scripting
+#cmakedefine DENGIOO_SCRIPTING_PYTHON
+
+// do we have libz (zlib)?
+#cmakedefine DENGIOO_HAS_LIBZ
+
+//Size of log buffer for snprintf
+#define DENGIOO_LOG_BUF_SIZE 2048
+
+//Name of log file to use
+#define DENGIOO_LOG_FILE "dengioo.log"
+
+//How many textures can a material have
+#define DENGIOO_MAX_MATERIAL_TEXTURES 8
+
+/*
+ * How long is a texture sampler uniform name?
+ * ie.
+ *
+ *  GLSL:
+ *   uniform sampler2D this_is_a_2d_sampler;
+ *
+ * return value of strlen("this_is_a_2d_sampler")
+ * this is the longest uniform name you have in a shader
+ */
+#define DENGIOO_MAX_MATERIAL_TEXTURE_SAMPLER_LENGTH 64
+
+//Size of buffer with the name of the entity
+#define DENGIOO_ECS_MAXNAME 1024
+
+/*
+ * Debug tracing when program crashes
+ * SIZE=max stacktrace items
+ * STRLN=max length of each trace item
+ * FILE=file stack trace will be dumped to
+ */
+#define DENGIOO_DEBUG_TRACESIZE 20
+#define DENGIOO_DEBUG_TRACESTRLN 2048
+#define DENGIOO_DEBUG_TRACEFILE "dengioo.trace.log"
+
+/*
+ * Directory relative to filesys_get_cachedir() where cached shaders
+ * are stored. cachedir if filled during in runtime and is OS-dependant
+ */
+#define DENGIOO_SHADER_CACHE_DIR "dengioo/shader_cache"
+
+//Extension to save cached binary of shaders in SHADER_CACHE_DIR
+#define DENGIOO_SHADER_CACHE_EXT ".shader"
+
+/*
+ * Directory relative to filesys_get_cachedir() where cached textures
+ * are stored. cachedir if filled during in runtime and is OS-dependant
+ */
+#define DENGIOO_TEXTURE_CACHE_DIR "dengioo/texture_cache"
+
+//Extension to save cached binary and attributes of texture in TEXTURE_CACHE_DIR
+#define DENGIOO_TEXTURE_CACHE_EXT ".texture"
+
+//Embedded fonts
+
+//"Embed OpenSans Regular into dengioo-gui"
+#cmakedefine DENGIOO_FONT_EMBED_OPENSANS_REGULAR
+//"Embed OpenSans Italic into dengioo-gui"
+#cmakedefine DENGIOO_FONT_EMBED_OPENSANS_ITALIC
+
+//"Embed Source Sans Pro Regular into dengioo-gui"
+#cmakedefine DENGIOO_FONT_EMBED_SOURCESANSPRO_REGULAR
+//"Embed Source Sans Pro Italic into dengioo-gui"
+#cmakedefine DENGIOO_FONT_EMBED_SOURCESANSPRO_ITALIC
+//"Embed Source Sans Pro Light into dengioo-gui"
+#cmakedefine DENGIOO_FONT_EMBED_SOURCESANSPRO_LIGHT
+
+//"Embed Roboto Regular into dengioo-gui"
+#cmakedefine DENGIOO_FONT_EMBED_ROBOTO_REGULAR
+//"Embed Roboto Italic into dengioo-gui"
+#cmakedefine DENGIOO_FONT_EMBED_ROBOTO_ITALIC
+//"Embed Roboto Light into dengioo-gui"
+#cmakedefine DENGIOO_FONT_EMBED_ROBOTO_LIGHT
+
+#endif // DENGIOO_CONFIG_H_INCLUDED

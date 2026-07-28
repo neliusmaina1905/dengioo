@@ -1,0 +1,5 @@
+if(DENGIOO_SCRIPTING_PYTHON)
+    add_executable(testdengioo-nogui-python nogui-python.c)
+    target_link_libraries(testdengioo-nogui-python ${dengioo})
+    set_property(TARGET testdengioo-nogui-python PROPERTY C_STANDARD 99)
+endif()

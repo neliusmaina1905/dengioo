@@ -1,0 +1,538 @@
+#include "dengioo/texture.h"
+#include "dengioo/loadgl.h"  //glGen,Bind,Tex...
+#include "dengioo-utils/logging.h" //log
+#include "dengioo/entrygl.h"
+
+#include <string.h>
+#include <stb_image.h> //stbi_load, stbi_error
+#include <stb_image_write.h> //stbi_write_jpg
+
+#include "dengioo_config.h" //DENGIOO_TEX_WHITESZ
+#include "dengioo-utils/debug.h"
+#include "dengioo-utils/filesys.h"
+#include "dengioo-utils/os.h"
+
+static int texturecache = 0;
+
+void _dengioo_texture_autoload(Texture* texture);
+
+void dengioo_texture_gen(const size_t count, Texture* textures)
+{
+    DENGIOO_DEBUG_ENTER;
+
+    for(size_t i = 0; i < count; i++)
+    {glGenTextures(1, &textures[i].texture_id); DENGIOO_CHECKGL;}
+}
+
+void dengioo_texture_bind(const uint32_t target, const Texture* texture)
+{
+    DENGIOO_DEBUG_ENTER;
+
+    if(texture)
+        glBindTexture(target, texture->texture_id);
+    else
+        glBindTexture(target, 0);
+    DENGIOO_CHECKGL;
+}
+
+void dengioo_texture_data(const uint32_t target, const Texture* texture)
+{
+    DENGIOO_DEBUG_ENTER;
+
+    glTexImage2D(target, 0, texture->internal_format, texture->width, texture->height, 0,
+                 texture->format, texture->type, texture->data);
+    DENGIOO_CHECKGL;
+}
+
+int dengioo_texture_load_mem(const void* mem, const size_t size, const int flip, Texture* texture)
+{
+    DENGIOO_DEBUG_ENTER;
+
+    stbi_set_flip_vertically_on_load(flip);
+
+    if (texture->interface == DENGIOO_TEXTURE_INTERFACE_8_BIT)
+    {
+        texture->data = stbi_load_from_memory(mem, size,
+                                              &texture->width, &texture->height,&texture->channels,
+                                              0);
+    }else if (texture->interface == DENGIOO_TEXTURE_INTERFACE_16_BIT)
+    {
+        texture->data = stbi_load_16_from_memory(mem, size,
+                                              &texture->width, &texture->height,&texture->channels,
+                                              0);
+    }else if (texture->interface == DENGIOO_TEXTURE_INTERFACE_FLOAT)
+    {
+        texture->type = GL_FLOAT;
+        texture->data = stbi_loadf_from_memory(mem, size,
+                                              &texture->width, &texture->height,&texture->channels,
+                                              0);
+    }else
+    {
+        dengiooutils_logging_log("ERROR::TEXTURE::INVALID_INTERFACE");
+        return 0;
+    }
+
+    if(!texture->data)
+    {
+        dengiooutils_logging_log("ERROR::TEXTURE:STBI::%s", stbi_failure_reason());
+        return 0;
+    }else
+    {
+        if(texture->auto_dataonload)
+            _dengioo_texture_autoload(texture);
+        return 1;
+    }
+}
+
+
+
+int dengioo_texture_load_file(const char* file, int flip, Texture* texture)
+{
+    DENGIOO_DEBUG_ENTER;
+
+    // TODO : use DENGIOO_PATHSEP. BUT MOST libs conform to using it
+    const char* texfileondisk = strrchr(file, '/') + 1;
+    char texcacheprtbf[2048];
+    uint32_t cache_blk_sz = 0;
+
+    if(dengiooutils_filesys_isinit() && texturecache)
+    {
+        snprintf(texcacheprtbf, sizeof(texcacheprtbf),
+                 "%s/%s/%s",
+                 dengiooutils_filesys_get_cachedir(),
+                 DENGIOO_TEXTURE_CACHE_DIR, DENGIOO_VERSION);
+
+        if(!dengiooutils_os_direxist(texcacheprtbf))
+            dengiooutils_os_mkdir(texcacheprtbf);
+
+        snprintf(texcacheprtbf, sizeof(texcacheprtbf),
+                 "%s/%s/%s/%s%s",
+                 dengiooutils_filesys_get_cachedir(),
+                 DENGIOO_TEXTURE_CACHE_DIR, DENGIOO_VERSION,
+                 texfileondisk, DENGIOO_TEXTURE_CACHE_EXT);
+
+        FILE* ftex_cache_read = fopen(texcacheprtbf, "rb");
+        if(ftex_cache_read)
+        {
+            //read blksz
+            fread(&cache_blk_sz, sizeof(cache_blk_sz), 1, ftex_cache_read);
+
+            //read w, h, and channels
+            fread(&texture->width, sizeof(texture->width), 1, ftex_cache_read);
+            fread(&texture->height, sizeof(texture->height), 1, ftex_cache_read);
+            fread(&texture->channels, sizeof(texture->channels), 1, ftex_cache_read);
+
+            texture->data = malloc(cache_blk_sz * texture->width * texture->height * texture->channels);
+            //read data
+            fread(texture->data,
+                    cache_blk_sz * texture->width * texture->height * texture->channels,
+                    1,
+                    ftex_cache_read);
+
+            dengiooutils_logging_log("TODO::load tex bin %d-byte %dx%d %dch : %s",
+                                      (int)cache_blk_sz,
+                                      texture->width, texture->height,
+                                      texture->channels,
+                                      texfileondisk);
+            //autodata
+            if(texture->auto_dataonload)
+                _dengioo_texture_autoload(texture);
+
+            return 1;
+        }
+    }
+
+    stbi_set_flip_vertically_on_load(flip);
+
+    FILE* fp = fopen(file, "rb");
+    if(!fp)
+    {
+        dengiooutils_logging_log("ERROR::TEXTURE::CANNOT_FIND_FILE::%s", file);
+        return 0;
+    }
+
+    if (texture->interface == DENGIOO_TEXTURE_INTERFACE_8_BIT)
+    {
+        texture->data = stbi_load_from_file(fp,
+                                          &texture->width, &texture->height,&texture->channels,
+                                          0);
+        cache_blk_sz = sizeof(uint8_t);
+    }else if (texture->interface == DENGIOO_TEXTURE_INTERFACE_16_BIT)
+    {
+        texture->data = stbi_load_from_file_16(fp,
+                                              &texture->width, &texture->height,&texture->channels,
+                                              0);
+        cache_blk_sz = sizeof(uint16_t);
+    }else if (texture->interface == DENGIOO_TEXTURE_INTERFACE_FLOAT)
+    {
+        texture->type = GL_FLOAT;
+        texture->data = stbi_loadf_from_file(fp,
+                                              &texture->width, &texture->height,&texture->channels,
+                                              0);
+        cache_blk_sz = sizeof(float);
+    }else
+    {
+        dengiooutils_logging_log("ERROR::TEXTURE::INVALID_INTERFACE");
+        return 0;
+    }
+
+    if(!texture->data)
+    {
+        dengiooutils_logging_log("ERROR::TEXTURE::STBI::%s", stbi_failure_reason());
+        return 0;
+    }else
+    {
+
+        if(dengiooutils_filesys_isinit() && texturecache)
+        {
+            FILE* ftex_cache_write = fopen(texcacheprtbf, "wb");
+            if(ftex_cache_write)
+            {
+                //write blksz
+                fwrite(&cache_blk_sz, sizeof(cache_blk_sz), 1, ftex_cache_write);
+
+                //write w, h, and channels
+                fwrite(&texture->width, sizeof(texture->width), 1, ftex_cache_write);
+                fwrite(&texture->height, sizeof(texture->height), 1, ftex_cache_write);
+                fwrite(&texture->channels, sizeof(texture->channels), 1, ftex_cache_write);
+
+                //write data
+                fwrite(texture->data,
+                        cache_blk_sz * texture->width * texture->height * texture->channels,
+                        1,
+                        ftex_cache_write);
+
+                dengiooutils_logging_log("TODO::save tex bin %d-byte %dx%d %dch : %s",
+                                          (int)cache_blk_sz,
+                                          texture->width, texture->height,
+                                          texture->channels,
+                                          texfileondisk);
+                fclose(ftex_cache_write);
+            }
+
+        }
+
+        if(texture->auto_dataonload)
+            _dengioo_texture_autoload(texture);
+        return 1;
+    }
+}
+
+void dengioo_texture_set_params(uint32_t target, Texture* texture)
+{
+    DENGIOO_DEBUG_ENTER;
+
+    if(texture->filter_mag)
+    {glTexParameteri(target, GL_TEXTURE_MAG_FILTER, texture->filter_mag); DENGIOO_CHECKGL;}
+
+    if(texture->filter_min)
+    {glTexParameteri(target,GL_TEXTURE_MIN_FILTER,texture->filter_min); DENGIOO_CHECKGL;}
+
+    if(texture->wrap)
+    {
+        glTexParameteri(target, GL_TEXTURE_WRAP_S, texture->wrap); DENGIOO_CHECKGL;
+        glTexParameteri(target, GL_TEXTURE_WRAP_T, texture->wrap); DENGIOO_CHECKGL;
+
+        //GL_TEXTURE_WRAP_R_OES for GLES2?
+        if(target == GL_TEXTURE_CUBE_MAP)
+        {glTexParameteri(target, GL_TEXTURE_WRAP_R, texture->wrap); DENGIOO_CHECKGL;}
+    }
+}
+
+void dengioo_texture_free_data(Texture* texture)
+{
+    DENGIOO_DEBUG_ENTER;
+
+    if(texture->data)
+        free(texture->data);
+}
+
+void dengioo_texture_destroy(size_t count, Texture* textures)
+{
+    DENGIOO_DEBUG_ENTER;
+
+    for(size_t i = 0; i < count; i++)
+    {glDeleteTextures(1, &textures[i].texture_id); DENGIOO_CHECKGL;}
+}
+
+void dengioo_texture_make_color(const int width, const int height, const float* color, const int channels, Texture* texture)
+{
+    DENGIOO_DEBUG_ENTER;
+    memset(texture, 0, sizeof (Texture));
+
+    texture->format = channels == 3 ? GL_RGB : GL_RGBA;
+    texture->internal_format = texture->format;
+
+    void* data;
+    if(dengioo_texture_issupprorted(GL_TEXTURE_2D, GL_FLOAT, texture->internal_format, texture->format))
+    {
+        data = malloc(width * height * channels * sizeof(float));
+        float* _data = data;
+        for(int i = 0; i < width * height; i++)
+        {
+            for(int j = 0; j < channels; j++)
+            {
+                _data[i * channels + j] = color[j];
+            }
+        }
+        texture->type = GL_FLOAT;
+    }else
+    {
+        data =  malloc(width * height * channels);
+        uint8_t* _data = data;
+        for(int i = 0; i < width * height; i++)
+        {
+            for(int j = 0; j < channels; j++)
+            {
+                _data[i * channels + j] = color[j] * 255;
+            }
+        }
+        texture->type = GL_UNSIGNED_BYTE;
+    }
+
+    texture->data = data;
+    texture->filter_min = GL_NEAREST;
+    texture->filter_mag = GL_NEAREST;
+    texture->width = width;
+    texture->height = height;
+
+    Texture entrytex;
+    dengioo_entrygl_texture(GL_TEXTURE_2D, &entrytex);
+
+    dengioo_texture_gen(1, texture);
+    dengioo_texture_bind(GL_TEXTURE_2D, texture);
+    dengioo_texture_data(GL_TEXTURE_2D, texture);
+    dengioo_texture_set_params(GL_TEXTURE_2D, texture);
+    dengioo_texture_bind(GL_TEXTURE_2D, &entrytex);
+
+    free(data);
+}
+
+void dengioo_texture_make_checkerboard(const int width, const int height,
+                                         const int segments,
+                                         const float* foreground,
+                                         const float*  background,
+                                         const int foreground_first,
+                                         const int channels,
+                                       Texture* texture)
+{
+    DENGIOO_DEBUG_ENTER;
+
+    memset(texture, 0, sizeof (Texture));
+    texture->filter_min = GL_NEAREST;
+    texture->filter_mag = GL_NEAREST;
+    texture->width = width;
+    texture->height = height;
+    texture->format = channels == 3 ? GL_RGB : GL_RGBA;
+    texture->internal_format = texture->format;
+
+    int fltsupport = dengioo_texture_issupprorted(GL_TEXTURE_2D, GL_FLOAT,
+                                                  texture->internal_format,
+                                                  texture->format);
+    void* dat;
+    if(fltsupport)
+    {
+        dat = malloc(width * height * channels * sizeof(float));
+        texture->type = GL_FLOAT;
+    }else
+    {
+        dat = malloc(width * height * channels);
+        texture->type = GL_UNSIGNED_BYTE;
+    }
+
+    int swap = 0;
+    int fill = foreground_first; /* set to 1 to fill fg first*/
+    int box_sz = width / segments;
+    const float* col = NULL;
+    for(int i = 0; i < width * height; i++)
+    {
+        if(i % (width * box_sz) == 0 && i != 0)
+            swap = !swap;
+
+        if(i % box_sz == 0 && i != 0)
+            fill = !fill;
+
+        if(fill)
+        {
+            if(swap)
+                col = background;
+            else
+                col = foreground;
+        }else
+        {
+            if(swap)
+                col = foreground;
+            else
+                col = background;
+        }
+
+        for(int j = 0; j < channels; j++)
+        {
+            if(fltsupport)
+            {
+                float* _dat = dat;
+                _dat[i*channels + j] = col[j];
+            }else
+            {
+                uint8_t* _dat = dat;
+                _dat[i*channels + j] = col[j] * 255;
+            }
+
+        }
+    }
+
+    Texture entrytex;
+    dengioo_entrygl_texture(GL_TEXTURE_2D, &entrytex);
+
+    texture->data = dat;
+    dengioo_texture_gen(1, texture);
+    dengioo_texture_bind(GL_TEXTURE_2D, texture);
+    dengioo_texture_data(GL_TEXTURE_2D, texture);
+    dengioo_texture_set_params(GL_TEXTURE_2D, texture);
+    dengioo_texture_bind(GL_TEXTURE_2D, &entrytex);
+
+    free(dat);
+}
+
+void dengioo_texture_mipmap(uint32_t target, Texture* texture)
+{
+    DENGIOO_DEBUG_ENTER;
+
+    if(!glad_glGenerateMipmap)
+    {
+        dengiooutils_logging_log("WARNING::TEXTURE::glGenerateMipmap not loaded. No mipmap generated");
+        return;
+    }
+
+    dengioo_texture_bind(GL_TEXTURE_2D, texture);
+    glGenerateMipmap(target); DENGIOO_CHECKGL;
+    dengioo_texture_bind(GL_TEXTURE_2D, NULL);
+}
+
+void _dengioo_texture_autoload(Texture* texture)
+{
+    DENGIOO_DEBUG_ENTER;
+
+    texture->format=texture->channels==3?GL_RGB:GL_RGBA;
+    texture->internal_format=texture->format;
+    if(!texture->type)
+        texture->type=GL_UNSIGNED_BYTE;
+    if(!texture->filter_min)
+        texture->filter_min=GL_LINEAR;
+    if(!texture->filter_mag)
+        texture->filter_mag=GL_LINEAR;
+    dengioo_texture_gen(1,texture);
+    dengioo_texture_bind(GL_TEXTURE_2D,texture);
+    dengioo_texture_data(GL_TEXTURE_2D,texture);
+    dengioo_texture_set_params(GL_TEXTURE_2D,texture);
+    dengioo_texture_free_data(texture);
+    dengioo_texture_bind(GL_TEXTURE_2D,NULL);
+}
+
+int dengioo_texture_writeout(const char* outfile, const int flip, Texture* texture)
+{
+    DENGIOO_DEBUG_ENTER;
+
+    stbi_flip_vertically_on_write(flip);
+    int comp = 3;
+    if(texture->format == GL_RGBA)
+        comp = 4;
+    int write = stbi_write_jpg(outfile, texture->width, texture->height, comp, texture->data, 95);
+    if(!write)
+    {
+        dengiooutils_logging_log("ERROR::STBI_WRITE::FAILED!");
+    }
+    return write;
+}
+
+void dengioo_texture_make_canreadback_color(const int width, const int height, Texture* texture)
+{
+    DENGIOO_DEBUG_ENTER;
+
+    memset(texture, 0, sizeof(Texture));
+    texture->width = width;
+    texture->height = height;
+    texture->type = GL_UNSIGNED_BYTE;
+    texture->format = GL_RGBA;
+    texture->internal_format = GL_RGBA;
+    texture->filter_min = GL_LINEAR;
+    texture->filter_mag = GL_LINEAR;
+    uint8_t* data = calloc(width * height * 4, sizeof(uint8_t));
+    texture->data = data;
+
+    Texture entrytex;
+    dengioo_entrygl_texture(GL_TEXTURE_2D, &entrytex);
+
+    dengioo_texture_gen(1, texture);
+    dengioo_texture_bind(GL_TEXTURE_2D, texture);
+    dengioo_texture_data(GL_TEXTURE_2D, texture);
+    dengioo_texture_set_params(GL_TEXTURE_2D, texture);
+    dengioo_texture_bind(GL_TEXTURE_2D, &entrytex);
+}
+
+int dengioo_texture_issupprorted(uint32_t target, uint32_t type, uint32_t internal_format, uint32_t format)
+{
+    DENGIOO_DEBUG_ENTER;
+
+    Texture entry_tex;
+    dengioo_entrygl_texture(target, &entry_tex );
+
+    int supported = 1;
+    uint32_t tex;
+    static const int width = 8, height = 8;
+
+    //clear errors
+    glGetError();
+
+    glGenTextures(1, &tex);
+    glBindTexture(target, tex);
+
+    //failed bind?
+    if(glGetError())
+        supported = 0;
+
+    if(target == GL_TEXTURE_2D)
+    {
+        glTexImage2D(target, 0, internal_format, width, height, 0,
+                     format, type, NULL);
+    }else if(target == GL_TEXTURE_CUBE_MAP)
+    {
+        for(uint32_t i = 0; i < 6; i++)
+        {
+            glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, internal_format, width, height, 0,
+                         format, type, NULL);
+        }
+    }
+
+    if(glGetError())
+        supported = 0;
+
+    glBindTexture(target, 0);
+    glDeleteTextures(1, &tex);
+
+    //clear errors
+    glGetError();
+
+    dengioo_texture_bind(target, &entry_tex);
+
+    return supported;
+}
+
+const char* dengioo_texture_target2str(uint32_t target)
+{
+    DENGIOO_DEBUG_ENTER;
+
+    if(target == GL_TEXTURE_2D)
+        return "TEXTURE_2D";
+    else if(target == GL_TEXTURE_CUBE_MAP)
+        return "TEXTURE_CUBE_MAP";
+    else
+        return "UNKNOWN";
+}
+
+void dengioo_texture_set_texturecache(int state)
+{
+    DENGIOO_DEBUG_ENTER;
+
+    texturecache = state;
+}

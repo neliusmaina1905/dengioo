@@ -1,0 +1,12 @@
+* text=auto
+
+# Shell scripts must stay LF or bash fails on the CR.
+*.sh text eol=lf
+
+# Fuzzing seeds are exact byte sequences. Never touch them.
+fuzz/corpus/** binary
+*.zip binary
+*.dict binary
+
+# Vendored zlib, left exactly as shipped upstream.
+deps/zlib/** -text
