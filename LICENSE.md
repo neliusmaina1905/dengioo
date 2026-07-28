@@ -1,8 +1,7 @@
 ﻿zlib LICENSE applies to all code except in deps/ and certain bundled
 assets unless stated otherwise in the respective license files.
 
-Copyright (c) 2022- Dennis Maina
-Copyright (c) 2026- kchepsoo
+Copyright (c) 2022- Benjamin Korir
 
 This software is provided 'as-is', without any express or implied
 warranty. In no event will the authors be held liable for any damages
